@@ -4,8 +4,9 @@ A dialog that opens a new space with a named profile: a git name and email, an
 SSH key, and any environment variables. Pick "work" and every terminal in that
 space commits as the work account; pick "personal" and it's the other one. New
 tabs, splits, agents and terminals restored after a restart keep the space's
-profile, and other spaces are untouched. Profiles can be created, changed and
-deleted in the same dialog, on this computer or on a connected machine.
+profile. One profile can be the default for every space opened from then on, in
+whatever way. Profiles can be created, changed and deleted in the same dialog, on
+this computer or on a connected machine.
 
 ![Profiles](preview.png)
 
@@ -33,8 +34,12 @@ for a screen's main action.
 - One row per profile, 8px corners, 10px side and 8px top and bottom padding,
   2px apart, scrolling when they don't fit. The name is medium weight. Under it,
   in 11.5px `dim`, the description and git email joined by " · ", or "No git
-  identity set" when both are empty. "Change" sits at the right in 11.5px
-  `muted`. The row that Enter opens has a `selected` background.
+  identity set" when both are empty. The default has a small "Default" badge
+  beside its name, 10.5px `muted` on `raised`. At the right, in 11.5px `muted`,
+  "Make default" (or "Remove default") and "Change". The row that Enter opens has
+  a `selected` background.
+- With a default set, a last row "No profile", with "Leaves the default out of
+  this space" under it and nothing at the right.
 - In place of the rows: "Loading…", "Opening…", or "No profiles on this machine
   yet."
 - A last line with the path of the profiles file in 11.5px `dim`, cut off if too
@@ -70,16 +75,19 @@ neither bash nor zsh, one sentence says so instead.
   machine.
 - **List keys:** Up and Down move the selection and wrap around, Enter opens the
   selected profile, Esc closes the dialog.
-- **List clicks:** a row opens its profile, "Change" edits it, a chip switches
-  machine and reloads. Rows turn `hover` under the pointer.
+- **List clicks:** a row opens its profile, "Change" edits it, "Make default" or
+  "Remove default" does that, a chip switches machine and reloads. Rows turn `hover` under the pointer.
 - **Opening a profile** starts a shell in a new space on the chosen machine. The
   folder is the profile's own, else the focused pane's when it's on that
   machine, else home. The list reads "Opening…" until the app shows the space,
   then the app switches to it and the dialog closes. After 8 seconds without it,
   an error says to look for the space in the sidebar.
-- **First use on a machine:** opening a profile shows "Set up your shell" first.
-  "Add it" (or Enter) changes the startup file and carries on opening the
-  profile. Esc or "Cancel" goes back and changes nothing.
+- **Default:** it applies to spaces opened afterwards by any means, on that
+  machine. A space keeps the profile it started with when the default changes.
+  Spaces already open when a default is first set stay without one.
+- **First use on a machine:** opening a profile or making one the default shows "Set up your shell" first.
+  "Add it" (or Enter) changes the startup file and carries on with what was
+  asked. Esc or "Cancel" goes back and changes nothing.
 - **Form:** Enter in a field or "Save" saves and returns to the list with that
   profile selected. "Next key" steps through the machine's keys and back to
   empty. Esc or "Cancel" goes back without saving.
@@ -107,7 +115,7 @@ at 520 × 470, and one `palette` entry, "New space with profile", running
   `readTextFile`, `exec`, `run` (only `space.select`), `closeOverlay`,
   `checking`.
 - It does all its work by running `python3` on the chosen machine with
-  `exec(..., {on: machine})`. It reads the four Python files below from its own
+  `exec(..., {on: machine})`. It reads the five Python files below from its own
   folder and passes them as one JSON argument to a small `python3 -c` loader.
   The loader writes them to
   `~/.local/state/herdr/plugins/john-nhoj.profiles/app-backend/` when they
@@ -122,11 +130,13 @@ value, `{"error": "..."}` on failure:
 | `add-hook` | Adds the hook line to the startup file, then as `status` |
 | `save <json>` | `{name, values, is_new}`: checks and saves a profile, then as `status` |
 | `delete <name>` | Deletes a profile, then as `status` |
-| `open <name> <folder>` | Opens a space; returns its `space` and `terminal` |
+| `default <name>` | Sets the default, or removes it when the name is empty, then as `status` |
+| `open <name> <folder>` | Opens a space, without a profile when the name is empty; returns its `space` and `terminal` |
 
 - `core.py` reads `profiles.toml` and turns a profile into variables. It is also
   what the shell hook runs.
 - `files.py` edits `profiles.toml` and startup files.
+- `spaces.py` sets the default and finds the spaces already open.
 - `install.py` writes the hook and finds the startup file and SSH keys. It also
   has setup code for terminal Herdr, which this mod doesn't use.
 
@@ -136,6 +146,8 @@ that uses them, shared with the terminal plugin
 [herdr-profiles](https://github.com/john-nhoj/herdr-profiles):
 
 ```toml
+default = "work"             # optional; must come before the first table
+
 [profiles.work]
 description = "Work GitHub"
 cwd = "~/work"
@@ -174,10 +186,12 @@ A profile becomes these variables:
 **The hook** is one line in `~/.bashrc` or `~/.zshrc` (for a login bash, the
 first of `.bash_profile`, `.bash_login`, `.profile` that exists), between
 `# >>> herdr-profiles >>>` and `# <<< herdr-profiles <<<`. It sources a generated
-`hook.sh` beside `profiles.toml`. When `HC_TERMINAL_ID` is set and `app-spaces`
-exists, that runs `core.py`, which asks `herdr-core get <id> --json` for the
+`hook.sh` beside `profiles.toml`. When `HC_TERMINAL_ID` is set and
+`app-spaces` exists or `profiles.toml` has a default, that runs `core.py`, which asks `herdr-core get <id> --json` for the
 terminal's `herdr.space` label (following `parent` when there is none), reads the
-file of that name, and prints `export` lines for the shell to `eval`.
+file of that name, and prints `export` lines for the shell to `eval`. With no such
+file it takes the default and writes the file, so the space keeps it. An empty file
+means no profile. A terminal without a space label never gets the default.
 
 ## Watch out
 
@@ -187,6 +201,8 @@ file of that name, and prints `export` lines for the shell to `eval`.
 - **The app's commands can't set variables**, and a terminal's environment comes
   from herdr-core, not from the pane beside it. Only a shell startup file reaches
   every new tab and split.
+- **Setting the first default** writes an empty record for every open space
+  first. Otherwise their next tab would switch identity halfway.
 - **Never run the hook from the mod's folder.** Use a copy in the state folder,
   and write `hook.sh` with absolute paths.
 - **A missing SSH key must be an error.** `ssh` only warns, then tries the
@@ -223,6 +239,10 @@ file of that name, and prints `export` lines for the shell to `eval`.
   `git config user.email` prints its email, even in a repository with its own.
 - The same is true in a new tab, in a split, in an agent started there, and after
   herdr-core stops and starts.
-- In a space opened any other way, `HERDR_PROFILE` is empty.
+- Without a default, `HERDR_PROFILE` is empty in a space opened any other way.
+- With a default, a space opened with the app's own New space has that profile,
+  "No profile" opens one without, and a new tab in a space that was already open
+  has none.
+- After changing the default, a new tab in an earlier space keeps the old one.
 - With another machine connected, choosing its chip lists that machine's
   profiles, and opening one makes the space there.

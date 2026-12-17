@@ -7,14 +7,18 @@ import sys
 
 import files
 import install
+import spaces
 from core import (
     ProfileError,
     app_spaces_dir,
     config_file,
     core_json,
+    default_profile,
+    load_config,
     load_profiles,
     profile_cwd,
     profile_env,
+    write_record,
 )
 
 FIELDS = ("description", "cwd", "git.name", "git.email", "git.ssh_key")
@@ -33,11 +37,17 @@ def field(profile, path):
 
 def status():
     rc = install.rc_file()
+    try:
+        default, warning = default_profile(load_config()), None
+    except ProfileError as e:
+        default, warning = None, str(e)  # still show the list, to choose another
     return {
         "profiles": [
             {"name": name, **{f: field(profile, f) for f in FIELDS}}
             for name, profile in load_profiles().items()
         ],
+        "default": default,
+        "warning": warning,
         "ssh_keys": install.ssh_keys(),
         "file": install.short(config_file()),
         "hook": {
@@ -66,22 +76,25 @@ def save(name, values, is_new):
 
 
 def open_space(name, folder):
-    """Start a shell in a new space. The app shows any terminal with these labels."""
-    profiles = load_profiles()
-    if name not in profiles:
-        raise ProfileError(f"There is no profile named {name}.")
-    profile_env(name, profiles[name])  # fail here rather than in the new shell
+    """Start a shell in a new space. The app shows any terminal with these labels.
+
+    An empty name opens a space without a profile, even when there is a default.
+    """
     if not install.hook_installed():
         raise ProfileError("Add the shell hook first.")
-    cwd = profile_cwd(name, profiles[name])
+    cwd = None
+    if name:
+        profiles = load_profiles()
+        if name not in profiles:
+            raise ProfileError(f"There is no profile named {name}.")
+        profile_env(name, profiles[name])  # fail here rather than in the new shell
+        cwd = profile_cwd(name, profiles[name])
     if not cwd:
         cwd = folder if folder and os.path.isdir(folder) else os.path.expanduser("~")
     space, tab = f"sp{secrets.token_hex(16)}", f"tb{secrets.token_hex(16)}"
     # Record the profile before the shell starts: its hook reads this.
-    directory = app_spaces_dir()
-    directory.mkdir(parents=True, exist_ok=True)
-    record = directory / space
-    record.write_text(name)
+    record = app_spaces_dir() / space
+    write_record(record, name)
     try:
         terminal = core_json(
             "run", "--bg", "--keep", "--no-parent", "--cwd", cwd,
@@ -112,6 +125,9 @@ def main():
             result = save(request["name"], request["values"], request["is_new"])
         elif command == "delete":
             files.delete_profile(args[0])
+            result = status()
+        elif command == "default":
+            spaces.set_default(args[0] or None)
             result = status()
         elif command == "open":
             result = open_space(args[0], args[1])

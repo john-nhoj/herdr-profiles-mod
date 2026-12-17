@@ -15,6 +15,7 @@ import tomllib
 from pathlib import Path
 
 PLUGIN_ID = "john-nhoj.profiles"
+PENDING = "HERDR_PROFILE_PENDING"
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -42,12 +43,22 @@ def config_file():
     return config_dir() / "profiles.toml"
 
 
-def assignments_dir():
+def session_dir(socket_path):
     """Workspace IDs are only unique per session, so key them by its socket.
 
     hook.sh computes the same path in shell; keep the two in step.
     """
-    return state_dir() / "spaces" / os.environ["HERDR_SOCKET_PATH"].replace("/", "%")
+    return state_dir() / "spaces" / str(socket_path).replace("/", "%")
+
+
+def assignments_dir():
+    return session_dir(os.environ["HERDR_SOCKET_PATH"])
+
+
+def write_record(record, name):
+    """Remember a space's profile. An empty name means it has none on purpose."""
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(name)
 
 
 def app_spaces_dir():
@@ -89,23 +100,35 @@ def app_space():
     return None
 
 
-def current_profile():
-    """The profile name recorded for this shell's space, or None."""
+def current_record():
+    """The file that records this shell's space, or None outside a space."""
     if workspace := os.environ.get("HERDR_WORKSPACE_ID"):
-        record = assignments_dir() / workspace
-    elif space := app_space():
+        return assignments_dir() / workspace
+    if space := app_space():
         # The label can be set by any program; don't let it name another path.
-        record = app_spaces_dir() / os.path.basename(space)
-    else:
-        return None
-    return record.read_text() if record.is_file() else None
+        return app_spaces_dir() / os.path.basename(space)
+    return None
+
+
+def pin_profile(record):
+    """The space's profile. One without a record takes the default and keeps it."""
+    if record.is_file():
+        return record.read_text()
+    name = default_profile(load_config())
+    if name:
+        write_record(record, name)
+    return name
+
+
+def parse_config(source):
+    try:
+        return tomllib.loads(source)
+    except tomllib.TOMLDecodeError as e:
+        raise ProfileError(f"{config_file()}: {e}") from e
 
 
 def parse_profiles(source):
-    try:
-        profiles = tomllib.loads(source).get("profiles", {})
-    except tomllib.TOMLDecodeError as e:
-        raise ProfileError(f"{config_file()}: {e}") from e
+    profiles = parse_config(source).get("profiles", {})
     if not isinstance(profiles, dict) or not all(
         isinstance(p, dict) for p in profiles.values()
     ):
@@ -120,6 +143,18 @@ def read_config():
         return ""
     except (OSError, UnicodeDecodeError) as e:
         raise ProfileError(f"{config_file()}: {e}") from e
+
+
+def load_config():
+    return parse_config(read_config())
+
+
+def default_profile(config):
+    """The profile for spaces opened without choosing one, or None."""
+    name = text(config, "default", "profiles.toml")
+    if name and name not in config.get("profiles", {}):
+        raise ProfileError(f"the default profile {name!r} does not exist")
+    return name or None
 
 
 def load_profiles():
@@ -199,8 +234,16 @@ def profile_env(name, profile):
 
 def print_env():
     """Print `export` lines for the current space's profile."""
-    name = current_profile()
-    if name is None:
+    record = current_record()
+    if record is None:
+        return
+    pending = os.environ.get(PENDING)
+    if pending is not None:
+        # The picker started this shell and may not have written the record yet.
+        print(f"unset {PENDING}")
+        write_record(record, pending)
+    name = pin_profile(record)
+    if not name:
         return
     profiles = load_profiles()
     if name not in profiles:

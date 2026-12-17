@@ -8,7 +8,7 @@ import {
   run, exec, props, closeOverlay, theme, spaces, machines, panes, appHome, readTextFile, checking,
 } from "herdr";
 
-const BACKEND = ["core.py", "files.py", "install.py", "app.py"];
+const BACKEND = ["core.py", "files.py", "install.py", "spaces.py", "app.py"];
 
 // Writes the backend beside the plugin's state, then runs it.
 const LOADER = `
@@ -93,17 +93,34 @@ export default class Profiles extends View {
 
   load(cx) {
     this.data = null;
-    this.ask(cx, ["status"], (data) => { this.data = data; });
+    this.ask(cx, ["status"], (data) => { this.data = data; this.error = data.warning; });
+  }
+
+  // Runs `action` once the shell hook is there, asking to add it first.
+  withHook(action, cx) {
+    if (this.data.hook.installed) return action(cx);
+    this.screen = "hook";
+    this.wanted = action;
+    cx.notify();
+  }
+
+  // The profiles, then a way to open a space without the default.
+  choices() {
+    const profiles = this.data?.profiles ?? [];
+    return this.data?.default ? [...profiles, { name: "" }] : profiles;
   }
 
   open(profile, cx) {
     if (!profile || this.opening) return;
-    if (!this.data.hook.installed) {
-      this.screen = "hook";
-      this.wanted = profile;
-      cx.notify();
-      return;
-    }
+    this.withHook((cx) => this.start(profile, cx), cx);
+  }
+
+  toggleDefault(profile, cx) {
+    const name = profile.name === this.data.default ? "" : profile.name;
+    this.withHook((cx) => this.ask(cx, ["default", name], (data) => { this.data = data; }), cx);
+  }
+
+  start(profile, cx) {
     const here = spaces().find((s) => s.active);
     const focused = panes().find((p) => p.focused);
     const folder = (here?.machine ?? null) === this.machine ? (focused?.cwd ?? "") : "";
@@ -132,7 +149,7 @@ export default class Profiles extends View {
       this.screen = "list";
       const wanted = this.wanted;
       this.wanted = null;
-      if (wanted) this.open(wanted, cx);
+      if (wanted) wanted(cx);
     });
   }
 
@@ -201,10 +218,10 @@ export default class Profiles extends View {
       else if (this.screen === "list") closeOverlay(props().overlay);
       else this.back(cx);
     } else if (this.screen === "list" && this.data) {
-      const n = this.data.profiles.length;
+      const n = this.choices().length;
       if (e.key === "down" && n) this.at = (this.at + 1) % n;
       else if (e.key === "up" && n) this.at = (this.at + n - 1) % n;
-      else if (e.key === "enter") this.open(this.data.profiles[this.at], cx);
+      else if (e.key === "enter") this.open(this.choices()[this.at], cx);
       else return;
     } else if (this.screen === "hook" && e.key === "enter") {
       this.addHook(cx);
@@ -248,19 +265,26 @@ export default class Profiles extends View {
 
   list() {
     const t = theme();
-    const profiles = this.data?.profiles ?? [];
+    const profiles = this.choices();
+    const link = (id, text, i, action) => div().id(id).px(8).py(4).rounded(6).text_size(11.5).text_color(t.muted)
+      .hover((s) => s.bg(t.raised).text_color(t.foreground))
+      .on_click((_e, cx) => { cx.stop_propagation(); this.at = i; action(cx); }).child(text);
     const rows = profiles.map((p, i) => h_flex().id(`profile-${i}`).px(10).py(8).gap(10).rounded(8)
       .items_center().flex_none().cursor_pointer()
       .when(i === this.at, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => { this.at = i; this.open(p, cx); })
       .child(v_flex().flex_1().min_w(0)
-        .child(div().font_medium().truncate().child(p.name))
+        .child(h_flex().gap(8).items_center()
+          .child(div().font_medium().truncate().child(p.name || "No profile"))
+          .when(Boolean(p.name) && p.name === this.data.default, (el) => el.child(
+            div().px(6).rounded(5).bg(t.raised).text_size(10.5).text_color(t.muted).child("Default"))))
         .child(div().text_size(11.5).text_color(t.dim).truncate()
-          .child([p.description, p["git.email"]].filter(Boolean).join(" · ") || "No git identity set")))
-      .child(div().id(`change-${i}`).px(8).py(4).rounded(6).text_size(11.5).text_color(t.muted)
-        .hover((s) => s.bg(t.raised).text_color(t.foreground))
-        .on_click((_e, cx) => { cx.stop_propagation(); this.at = i; this.edit(p, cx); })
-        .child("Change")));
+          .child(p.name ? [p.description, p["git.email"]].filter(Boolean).join(" · ") || "No git identity set"
+            : "Leaves the default out of this space")))
+      .when(Boolean(p.name), (el) => el
+        .child(link(`default-${i}`, p.name === this.data.default ? "Remove default" : "Make default", i,
+          (cx) => this.toggleDefault(p, cx)))
+        .child(link(`change-${i}`, "Change", i, (cx) => this.edit(p, cx)))));
     const state = this.opening ? "Opening…" : !this.data && !this.error ? "Loading…"
       : this.data && !profiles.length ? "No profiles on this machine yet." : null;
     return [
