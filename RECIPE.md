@@ -4,9 +4,9 @@ A dialog that opens a new space with a named profile: a git name and email, an
 SSH key, and any environment variables. Pick "work" and every terminal in that
 space commits as the work account; pick "personal" and it's the other one. New
 tabs, splits, agents and terminals restored after a restart keep the space's
-profile. One profile can be the default for every space opened from then on, in
-whatever way. Profiles can be created, changed and deleted in the same dialog, on
-this computer or on a connected machine.
+profile, and so do worktrees made from it. One profile can be the default for every
+other space opened from then on, in whatever way. Profiles can be created, changed
+and deleted in the same dialog, on this computer or on a connected machine.
 
 ![Git Profiles](preview.png)
 
@@ -85,6 +85,10 @@ neither bash nor zsh, one sentence says so instead.
 - **Default:** it applies to spaces opened afterwards by any means, on that
   machine. A space keeps the profile it started with when the default changes.
   Spaces already open when a default is first set stay without one.
+- **Worktrees:** a space opened on a linked worktree takes the profile of the open
+  space on the same repository, even if that is no profile. Spaces on the main
+  checkout count first, then those on other worktrees. If they disagree, or there
+  are none, it takes the default.
 - **First use on a machine:** opening a profile or making one the default shows "Set up your shell" first.
   "Add it" (or Enter) changes the startup file and carries on with what was
   asked. Esc or "Cancel" goes back and changes nothing.
@@ -194,6 +198,13 @@ file of that name, and prints `export` lines for the shell to `eval`. With no su
 file it takes the default and writes the file, so the space keeps it. An empty file
 means no profile. A terminal without a space label never gets the default.
 
+In a linked worktree (`git rev-parse` gives a `--git-dir` other than its
+`--git-common-dir`) a space with no file looks at the other spaces before the
+default: `herdr-core ls`, then `get` for each terminal's `herdr.space` label and
+`foreground.cwd`. Those with the same common dir and a file are the candidates. The
+result is always written, as an empty file when there is nothing to take. A space
+that already has another terminal is skipped, so a new tab can't change its identity.
+
 ## Watch out
 
 - **Write the record before starting the terminal.** `space.new` returns the id
@@ -202,6 +213,9 @@ means no profile. A terminal without a space label never gets the default.
 - **The app's commands can't set variables**, and a terminal's environment comes
   from herdr-core, not from the pane beside it. Only a shell startup file reaches
   every new tab and split.
+- **Nothing says which space a worktree was opened from.** The app's Worktree dialog
+  only runs `space.new` with a folder. Hence the search by repository. `cwd` in
+  `herdr-core ls` is where a terminal started; `foreground.cwd` is where it is now.
 - **Setting the first default** writes an empty record for every open space
   first. Otherwise their next tab would switch identity halfway.
 - **Never run the hook from the mod's folder.** Use a copy in the state folder,
@@ -240,6 +254,8 @@ means no profile. A terminal without a space label never gets the default.
   `git config user.email` prints its email, even in a repository with its own.
 - The same is true in a new tab, in a split, in an agent started there, and after
   herdr-core stops and starts.
+- With that space in a git repository, New worktree and Open worktree make spaces
+  with the same profile.
 - Without a default, `HERDR_PROFILE` is empty in a space opened any other way.
 - With a default, a space opened with the app's own New space has that profile,
   "No profile" opens one without, and a new tab in a space that was already open

@@ -52,6 +52,10 @@ git config user.email
 the profile, however you open it. Spaces that are already open don't change. To
 open a space without it, choose **No profile**.
 
+**Worktrees:** a worktree you create or open gets the profile of the space that has
+its repository open. If several do, those on the main checkout count first. If they
+use different profiles, or no space has the repository open, it gets the default.
+
 **Other machines:** profiles belong to the machine whose terminals use them. When
 the app is connected to more than one, choose the machine at the top of the
 window. The mod doesn't have to be installed there, but the SSH keys do have to be
