@@ -88,9 +88,10 @@ neither bash nor zsh, one sentence says so instead.
 - **First use on a machine:** opening a profile or making one the default shows "Set up your shell" first.
   "Add it" (or Enter) changes the startup file and carries on with what was
   asked. Esc or "Cancel" goes back and changes nothing.
-- **Form:** Enter in a field or "Save" saves and returns to the list with that
-  profile selected. "Next key" steps through the machine's keys and back to
-  empty. Esc or "Cancel" goes back without saving.
+- **Form:** Tab and Shift+Tab move between the fields and wrap around. Enter in
+  a field or "Save" saves and returns to the list with that profile selected.
+  "Next key" steps through the machine's keys and back to empty. Esc or "Cancel"
+  goes back without saving.
 - **Refused, with the reason in the error box:** no name, a name already taken
   by another profile, an SSH key file that doesn't exist, a folder that doesn't
   exist. The form stays open with what was typed.
