@@ -5,6 +5,8 @@ profile: a git identity, an SSH key, and any environment variables you want. Use
 it to commit as your work account in one space and your personal account in
 another. Every tab and split in the space uses the same profile.
 
+![The dialog, listing a default profile and No profile](preview.png)
+
 Needs Python 3.11+, git 2.31+, and bash or zsh, on Linux or macOS. These have to
 be on the machine whose terminals use the profiles.
 
