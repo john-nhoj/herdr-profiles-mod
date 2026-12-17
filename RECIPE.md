@@ -1,4 +1,4 @@
-# Profiles
+# Git Profiles
 
 A dialog that opens a new space with a named profile: a git name and email, an
 SSH key, and any environment variables. Pick "work" and every terminal in that
@@ -8,7 +8,7 @@ profile. One profile can be the default for every space opened from then on, in
 whatever way. Profiles can be created, changed and deleted in the same dialog, on
 this computer or on a connected machine.
 
-![Profiles](preview.png)
+![Git Profiles](preview.png)
 
 ## What you see
 
@@ -104,7 +104,7 @@ No layout. One mod, `mods/profiles/`, and a `keys.json` with one key,
 `"ctrl-shift-a": "mod.open:profiles"`. It uses no other mods, props, art or
 network.
 
-**`mod.json`:** `place: "none"`, title "Profiles", an `overlay` of kind `dialog`
+**`mod.json`:** `place: "none"`, title "Git Profiles", an `overlay` of kind `dialog`
 at 520 × 470, and one `palette` entry, "New space with profile", running
 `mod.open {name: "profiles"}`.
 

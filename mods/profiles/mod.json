@@ -1,6 +1,6 @@
 {
   "place": "none",
-  "title": "Profiles",
+  "title": "Git Profiles",
   "overlay": { "kind": "dialog", "width": 520, "height": 470 },
   "palette": [
     {

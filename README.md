@@ -1,4 +1,4 @@
-# Profiles for the Herdr App
+# Git Profiles for the Herdr App
 
 A mod for the [Herdr](https://herdr.dev) App that opens spaces with a named
 profile: a git identity, an SSH key, and any environment variables you want. Use
